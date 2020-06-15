@@ -53,6 +53,7 @@ const char *sieve_tool_get_homedir
 (struct sieve_tool *tool);
 struct mail_user *sieve_tool_get_mail_user
 	(struct sieve_tool *tool);
+struct mail_user *sieve_tool_get_mail_raw_user(struct sieve_tool *tool);
 
 /*
  * Configuration

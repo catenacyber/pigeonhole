@@ -408,8 +408,9 @@ static int cmd_test_message_smtp_operation_execute
 		return SIEVE_EXEC_OK;
 	}
 
-	if ( !result ) {
-		testsuite_test_failf("no outgoing SMTP message with index %llu",
+	if (!result) {
+		return testsuite_test_failf(
+			renv, "no outgoing SMTP message with index %llu",
 			(unsigned long long)msg_index);
 	}
 
@@ -474,9 +475,11 @@ static int cmd_test_message_mailbox_operation_execute
 		return SIEVE_EXEC_OK;
 	}
 
-	if ( !result )
-		testsuite_test_failf("no message in folder '%s' with index %llu",
+	if (!result) {
+		return testsuite_test_failf(
+			renv, "no message in folder '%s' with index %llu",
 			str_c(folder), (unsigned long long)msg_index);
+	}
 
 	return SIEVE_EXEC_OK;
 }

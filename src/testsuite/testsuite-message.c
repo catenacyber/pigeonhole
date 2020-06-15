@@ -8,6 +8,7 @@
 #include "message-address.h"
 #include "mail-storage.h"
 #include "master-service.h"
+#include "mail-raw.h"
 
 #include "sieve-common.h"
 #include "sieve-address.h"
@@ -24,10 +25,16 @@
  * Testsuite message environment
  */
 
+struct testsuite_message {
+	struct testsuite_message *next;
+
+	struct mail_raw *mail_raw;
+};
+
 struct sieve_message_data testsuite_msgdata;
 static struct smtp_params_rcpt testsuite_rcpt_params;
 
-static struct mail *testsuite_mail;
+static struct testsuite_message *testsuite_msg;
 
 static const char *_default_message_data =
 "From: sender@example.com\n"
@@ -42,12 +49,14 @@ static struct smtp_address *testsuite_env_orig_rcpt_to = NULL;
 static char *testsuite_env_auth = NULL;
 
 static pool_t testsuite_msg_pool;
+static string_t *testsuite_msg_default;
 static char *testsuite_msg_id = NULL;
 
 static const struct smtp_address *
 testsuite_message_get_address(struct mail *mail, const char *header)
 {
 	struct message_address *addr;
+	struct smtp_address *smtp_addr;
 	const char *str;
 
 	if (mail_get_first_header(mail, header, &str) <= 0)
@@ -57,7 +66,9 @@ testsuite_message_get_address(struct mail *mail, const char *header)
 				     strlen(str), 1, 0);
 	if (addr == NULL || addr->mailbox == NULL || *addr->mailbox == '\0')
 		return NULL;
-	return smtp_address_create_temp(addr->mailbox, addr->domain);
+	if (smtp_address_create_from_msg_temp(addr, &smtp_addr) < 0)
+		return NULL;
+	return smtp_addr;
 }
 
 static void testsuite_message_set_data(struct mail *mail)
@@ -120,16 +131,90 @@ static void testsuite_message_set_data(struct mail *mail)
 	testsuite_msgdata.envelope.rcpt_params = &testsuite_rcpt_params;
 }
 
+static struct testsuite_message *testsuite_message_new(void)
+{
+	struct testsuite_message *msg;
+
+	msg = i_new(struct testsuite_message, 1);
+	msg->next = testsuite_msg;
+	testsuite_msg = msg;
+
+	return msg;
+}
+
+static void testsuite_message_new_string(string_t *mail_str)
+{
+	struct mail_user *mail_raw_user =
+		sieve_tool_get_mail_raw_user(sieve_tool);
+	struct testsuite_message *msg;
+
+	msg = testsuite_message_new();
+	msg->mail_raw = mail_raw_open_data(mail_raw_user, mail_str);
+
+	testsuite_message_set_data(msg->mail_raw->mail);
+}
+
+static void testsuite_message_new_file(const char *mail_path)
+{
+	struct mail_user *mail_raw_user =
+		sieve_tool_get_mail_raw_user(sieve_tool);
+	struct testsuite_message *msg;
+
+	msg = testsuite_message_new();
+	msg->mail_raw = mail_raw_open_file(mail_raw_user, mail_path);
+
+	testsuite_message_set_data(msg->mail_raw->mail);
+}
+
+static void testsuite_message_free(void)
+{
+	struct testsuite_message *msg;
+
+	msg = testsuite_msg;
+	while (msg != NULL) {
+		struct testsuite_message *msg_next = msg->next;
+
+		mail_raw_close(&msg->mail_raw);
+		i_free(msg);
+
+		msg = msg_next;
+	}
+	testsuite_msg = NULL;
+}
+
+void testsuite_message_flush(void)
+{
+	struct testsuite_message *msg;
+
+	i_assert(testsuite_msg != NULL);
+
+	msg = testsuite_msg->next;
+	while (msg != NULL) {
+		struct testsuite_message *msg_next = msg->next;
+
+		mail_raw_close(&msg->mail_raw);
+		i_free(msg);
+
+		msg = msg_next;
+	}
+	testsuite_msg->next = NULL;
+}
+
 void testsuite_message_init(void)
 {
 	testsuite_msg_pool = pool_alloconly_create("testsuite_message", 6096);
 
-	string_t *default_message = str_new(testsuite_msg_pool, 1024);
-	str_append(default_message, _default_message_data);
+	testsuite_msg_default = str_new(testsuite_msg_pool, 1024);
+	str_append(testsuite_msg_default, _default_message_data);
 
-	testsuite_mail =
-		sieve_tool_open_data_as_mail(sieve_tool, default_message);
-	testsuite_message_set_data(testsuite_mail);
+	testsuite_message_new_string(testsuite_msg_default);
+}
+
+void testsuite_message_set_default(const struct sieve_runtime_env *renv)
+{
+	sieve_message_context_reset(renv->msgctx);
+
+	testsuite_message_new_string(testsuite_msg_default);
 }
 
 void testsuite_message_set_string(const struct sieve_runtime_env *renv,
@@ -137,8 +222,7 @@ void testsuite_message_set_string(const struct sieve_runtime_env *renv,
 {
 	sieve_message_context_reset(renv->msgctx);
 
-	testsuite_mail = sieve_tool_open_data_as_mail(sieve_tool, message);
-	testsuite_message_set_data(testsuite_mail);
+	testsuite_message_new_string(message);
 }
 
 void testsuite_message_set_file(const struct sieve_runtime_env *renv,
@@ -146,8 +230,7 @@ void testsuite_message_set_file(const struct sieve_runtime_env *renv,
 {
 	sieve_message_context_reset(renv->msgctx);
 
-	testsuite_mail = sieve_tool_open_file_as_mail(sieve_tool, file_path);
-	testsuite_message_set_data(testsuite_mail);
+	testsuite_message_new_file(file_path);
 }
 
 void testsuite_message_set_mail(const struct sieve_runtime_env *renv,
@@ -160,6 +243,8 @@ void testsuite_message_set_mail(const struct sieve_runtime_env *renv,
 
 void testsuite_message_deinit(void)
 {
+	testsuite_message_free();
+
 	i_free(testsuite_env_mail_from);
 	i_free(testsuite_env_rcpt_to);
 	i_free(testsuite_env_orig_rcpt_to);

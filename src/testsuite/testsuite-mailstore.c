@@ -225,8 +225,10 @@ bool testsuite_mailstore_mail_index
 {
 	struct mail *mail = testsuite_mailstore_open(folder);
 
-	if ( mail == NULL )
+	if ( mail == NULL ) {
+		testsuite_message_set_default(renv);
 		return FALSE;
+	}
 
 	mail_set_seq(mail, index+1);
 	testsuite_message_set_mail(renv, mail);
