@@ -1,4 +1,8 @@
 noinst_PROGRAMS = testsuite
+if USE_FUZZER
+noinst_PROGRAMS += \
+	fuzz_testsuite
+endif
 
 AM_CPPFLAGS = \
 	-I$(top_srcdir)/src/lib-sieve \
@@ -16,6 +20,11 @@ libs = \
 
 testsuite_LDADD = $(libs) $(LIBDOVECOT_STORAGE) $(LIBDOVECOT_LDA) $(LIBDOVECOT)
 testsuite_DEPENDENCIES = $(libs) $(LIBDOVECOT_STORAGE_DEPS) $(LIBDOVECOT_LDA_DEPS) $(LIBDOVECOT_DEPS)
+
+if USE_FUZZER
+fuzz_testsuite_LDADD = $(libs) $(LIBDOVECOT_STORAGE) $(LIBDOVECOT_LDA) $(LIBDOVECOT) $(LIB_FUZZING_ENGINE)
+fuzz_testsuite_DEPENDENCIES = $(libs) $(LIBDOVECOT_STORAGE_DEPS) $(LIBDOVECOT_LDA_DEPS) $(LIBDOVECOT_DEPS)
+endif
 
 commands = \
 	cmd-test.c \
@@ -54,6 +63,29 @@ testsuite_SOURCES = \
 	$(tests) \
 	ext-testsuite.c \
 	testsuite.c
+
+if USE_FUZZER
+fuzz_testsuite_SOURCES = \
+	testsuite-common.c \
+	testsuite-settings.c \
+	testsuite-objects.c \
+	testsuite-substitutions.c \
+	testsuite-variables.c \
+	testsuite-arguments.c \
+	testsuite-message.c \
+	testsuite-log.c \
+	testsuite-script.c \
+	testsuite-result.c \
+	testsuite-smtp.c \
+	testsuite-mailstore.c \
+	testsuite-binary.c \
+	$(commands) \
+	$(tests) \
+	ext-testsuite.c \
+	fuzz_testsuite.c
+
+nodist_EXTRA_fuzz_testsuite_SOURCES = force-cxx-linking.cxx
+endif
 
 noinst_HEADERS = \
 	testsuite-common.h \
