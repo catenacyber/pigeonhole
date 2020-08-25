@@ -1999,9 +1999,14 @@ static ssize_t edit_mail_istream_read(struct istream_private *stream)
 		 */
 		hdr_size = (prep_hdr_size +
 			    edmail->wrapped_hdr_size.physical_size);
-		i_assert(hdr_size > 0);
-		if (append_v_offset <= (hdr_size - 1) &&
-		    edmail->wrapped_hdr_size.physical_size > 0) {
+		if (hdr_size == 0) {
+			/* Corner case that doesn't happen in practice (the
+			   original message is never empty). */
+			edstream->cur_header = edmail->header_fields_appended;
+			edstream->cur_header_v_offset = v_offset;
+			edstream->header_read = TRUE;
+		} else if (append_v_offset <= (hdr_size - 1) &&
+			   edmail->wrapped_hdr_size.physical_size > 0) {
 			parent_v_offset = stream->parent_start_offset;
 			parent_end_v_offset =
 				(stream->parent_start_offset +
