@@ -295,17 +295,60 @@ cmd_denotify_operation_dump(const struct sieve_dumptime_env *denv,
  */
 
 static int
+cmd_denotify_remove_actions(const struct sieve_runtime_env *renv,
+			    sieve_number_t importance,
+			    const struct sieve_match_type *mcht,
+			    struct sieve_stringlist *match_key)
+{
+	static const struct sieve_comparator cmp =
+		SIEVE_COMPARATOR_DEFAULT(i_octet_comparator);
+	struct sieve_match_context *mctx;
+	struct sieve_result_iterate_context *rictx;
+	const struct sieve_action *action;
+	int ret;
+
+	/* Initialize match */
+	mctx = sieve_match_begin(renv, mcht, &cmp);
+
+	/* Iterate through all notify actions and delete those that match */
+	rictx = sieve_result_iterate_init(renv->result);
+
+	while ((action = sieve_result_iterate_next(rictx, NULL)) != NULL) {
+		if (sieve_action_is(action, act_notify_old)) {
+			struct ext_notify_action *nact =
+				(struct ext_notify_action *)action->context;
+
+			if (importance == 0 ||
+			    nact->importance == importance) {
+				int match;
+
+				match = sieve_match_value(
+					mctx, nact->id, strlen(nact->id),
+					match_key);
+				if (match < 0)
+					break;
+				if (match > 0)
+					sieve_result_iterate_delete(rictx);
+			}
+		}
+	}
+
+	/* Finish match */
+	if (sieve_match_end(&mctx, &ret) < 0)
+		return ret;
+
+	return SIEVE_EXEC_OK;
+}
+
+static int
 cmd_denotify_operation_execute(const struct sieve_runtime_env *renv,
 			       sieve_size_t *address)
 {
 	int opt_code = 0;
 	struct sieve_match_type mcht =
 		SIEVE_MATCH_TYPE_DEFAULT(is_match_type);
-	const struct sieve_comparator cmp =
-		SIEVE_COMPARATOR_DEFAULT(i_octet_comparator);
 	struct sieve_stringlist *match_key = NULL;
 	sieve_number_t importance = 0;
-	struct sieve_match_context *mctx;
 	struct sieve_result_iterate_context *rictx;
 	const struct sieve_action *action;
 	int ret;
@@ -364,36 +407,8 @@ cmd_denotify_operation_execute(const struct sieve_runtime_env *renv,
 
 	/* Either do string matching or just kill all notify actions */
 	if (match_key != NULL) {
-		/* Initialize match */
-		mctx = sieve_match_begin(renv, &mcht, &cmp);
-
-		/* Iterate through all notify actions and delete those that match */
-		rictx = sieve_result_iterate_init(renv->result);
-
-		while ((action = sieve_result_iterate_next(rictx, NULL)) != NULL) {
-			if (sieve_action_is(action, act_notify_old)) {
-				struct ext_notify_action *nact =
-					(struct ext_notify_action *)action->context;
-
-				if (importance == 0 ||
-				    nact->importance == importance) {
-					int match;
-
-					match = sieve_match_value(
-						mctx, nact->id,
-						strlen(nact->id), match_key);
-					if (match < 0)
-						break;
-					if (match > 0)
-						sieve_result_iterate_delete(rictx);
-				}
-			}
-		}
-
-		/* Finish match */
-		if (sieve_match_end(&mctx, &ret) < 0)
-			return ret;
-
+		ret = cmd_denotify_remove_actions(renv, importance,
+						  &mcht, match_key);
 	} else {
 		/* Delete all notify actions */
 		rictx = sieve_result_iterate_init(renv->result);
@@ -408,7 +423,8 @@ cmd_denotify_operation_execute(const struct sieve_runtime_env *renv,
 					sieve_result_iterate_delete(rictx);
 			}
 		}
+		ret = SIEVE_EXEC_OK;
 	}
 
-	return SIEVE_EXEC_OK;
+	return ret;
 }
