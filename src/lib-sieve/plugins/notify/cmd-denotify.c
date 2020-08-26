@@ -348,14 +348,14 @@ cmd_denotify_remove_all_actions(const struct sieve_runtime_env *renv,
 	rictx = sieve_result_iterate_init(renv->result);
 
 	while ((action = sieve_result_iterate_next(rictx, NULL)) != NULL) {
-		if (sieve_action_is(action, act_notify_old)) {
-			struct ext_notify_action *nact =
-				(struct ext_notify_action *)action->context;
+		if (!sieve_action_is(action, act_notify_old))
+			continue;
 
-			if (importance == 0 ||
-			    nact->importance == importance)
-				sieve_result_iterate_delete(rictx);
-		}
+		struct ext_notify_action *nact =
+			(struct ext_notify_action *)action->context;
+
+		if (importance == 0 || nact->importance == importance)
+			sieve_result_iterate_delete(rictx);
 	}
 
 	return SIEVE_EXEC_OK;
