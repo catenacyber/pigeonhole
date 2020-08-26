@@ -320,6 +320,8 @@ cmd_denotify_remove_actions(const struct sieve_runtime_env *renv,
 		struct ext_notify_action *nact =
 			(struct ext_notify_action *)action->context;
 
+		if (nact->id == NULL)
+			continue;
 		if (importance != 0 && nact->importance != importance)
 			continue;
 
