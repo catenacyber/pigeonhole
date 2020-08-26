@@ -314,23 +314,21 @@ cmd_denotify_remove_actions(const struct sieve_runtime_env *renv,
 	rictx = sieve_result_iterate_init(renv->result);
 
 	while ((action = sieve_result_iterate_next(rictx, NULL)) != NULL) {
-		if (sieve_action_is(action, act_notify_old)) {
-			struct ext_notify_action *nact =
-				(struct ext_notify_action *)action->context;
+		if (!sieve_action_is(action, act_notify_old))
+			continue;
 
-			if (importance == 0 ||
-			    nact->importance == importance) {
-				int match;
+		struct ext_notify_action *nact =
+			(struct ext_notify_action *)action->context;
 
-				match = sieve_match_value(
-					mctx, nact->id, strlen(nact->id),
-					match_key);
-				if (match < 0)
-					break;
-				if (match > 0)
-					sieve_result_iterate_delete(rictx);
-			}
-		}
+		if (importance != 0 && nact->importance != importance)
+			continue;
+
+		int match = sieve_match_value(mctx, nact->id, strlen(nact->id),
+					      match_key);
+		if (match < 0)
+			break;
+		if (match > 0)
+			sieve_result_iterate_delete(rictx);
 	}
 
 	/* Finish match */
